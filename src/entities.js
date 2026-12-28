@@ -31,14 +31,14 @@ export function makeTrain(lane, z, len, color, express = false) {
     len,
     color: color || pick(LIVERIES),
     express,
-    speedAdd: express ? 52 : 0,
+    speedAdd: express ? 34 : 0,
     lane,
     graff: [rand(1), rand(1), rand(1)],
   });
 }
 
 export function makeBarrier(lane, z) {
-  return mk({ kind: 'barrier', x: LANE_X[lane], z, w: 1.95, h: 1.02, len: 0.9, lane });
+  return mk({ kind: 'barrier', x: LANE_X[lane], z, w: 1.8, h: 0.98, len: 0.8, lane });
 }
 
 export function makeCrate(lane, z) {
@@ -46,7 +46,7 @@ export function makeCrate(lane, z) {
 }
 
 export function makeGate(z) {
-  return mk({ kind: 'gate', x: 0, z, w: 9.4, h: 1.75, y: 1.5, len: 1.1, lane: -1 });
+  return mk({ kind: 'gate', x: 0, z, w: 9.4, h: 1.3, y: 1.52, len: 1.1, lane: -1 });
 }
 
 export function makeRamp(lane, z) {
@@ -66,6 +66,11 @@ function addArc(g, lane, z, n = 5, h = 1.9, span = 10) {
 
 export function spawnChunk(g, z0) {
   const d = clamp(g.dist / 1500, 0, 1);
+  // warm-up: the first stretch is coins only
+  if (g.dist < 110) {
+    addCoins(g, [0, 1, 2][Math.floor(Math.random() * 3)], z0 + 4, 6, 3.4);
+    return 30;
+  }
   const E = g.entities;
   const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
   const freeLane = (blocked) => [0, 1, 2].find((l) => !blocked.includes(l));
@@ -80,7 +85,7 @@ export function spawnChunk(g, z0) {
     addCoins(g, fl, z0 + 2, 7, 3);
     if (chance(0.55)) addArc(g, blocked[0], z0 + 4, 5, 1.75, 9);
     if (chance(0.3)) E.push(makeCrate(pick(blocked), z0 + 20));
-    len = 26;
+    len = 30;
   } else if (roll < 0.32) {
     // ---- low gate (roll!) ----------------------------------------------
     E.push(makeGate(z0 + 11));
@@ -89,7 +94,7 @@ export function spawnChunk(g, z0) {
       const l = chance(0.5) ? 0 : 2;
       addCoins(g, l, z0 + 18, 4, 3);
     }
-    len = 24;
+    len = 28;
   } else if (roll < 0.55) {
     // ---- train ---------------------------------------------------------
     const lane = lanes[0];
@@ -104,7 +109,7 @@ export function spawnChunk(g, z0) {
       const l2 = lanes[1];
       E.push(makeBarrier(l2, z0 + 4));
     }
-    len = 38;
+    len = 42;
   } else if (roll < 0.68) {
     // ---- twin trains ---------------------------------------------------
     const a = lanes[0], b = lanes[1];
@@ -113,7 +118,7 @@ export function spawnChunk(g, z0) {
     const fl = 3 - a - b;
     addCoins(g, fl, z0 + 2, 9, 3);
     for (let i = 0; i < 4; i++) E.push(makeCoin(LANE_X[fl], TRAIN_H + 0.5, z0 + 12 + i * 3));
-    len = 40;
+    len = 44;
   } else if (roll < 0.82) {
     // ---- slalom --------------------------------------------------------
     let lane = randi(0, 2);
@@ -128,7 +133,7 @@ export function spawnChunk(g, z0) {
       const freeN = path[i + 1];
       addCoins(g, freeN, z0 + 4 + i * 10, 3, 2.4, 0.85);
     }
-    len = 42;
+    len = 46;
   } else if (roll < 0.93) {
     // ---- crate wall ----------------------------------------------------
     const blocked = chance(0.5) ? lanes.slice(0, 2) : lanes.slice(0, 1);
@@ -137,7 +142,7 @@ export function spawnChunk(g, z0) {
     addCoins(g, fl, z0 + 2, 6, 3);
     addArc(g, blocked[0], z0 + 3, 6, 2.1, 12);
     if (chance(0.4)) E.push(makeTrain(pick(blocked), z0 + 26, 16));
-    len = 40;
+    len = 44;
   } else {
     // ---- express train warning ----------------------------------------
     const lane = lanes[0];
@@ -186,12 +191,21 @@ export function drawEntities(g, pass) {
     } else {
       const len = e.len || 1;
       if (e.z + len / 2 < camZ + 0.8) continue;
-      if (e.z - len / 2 < camZ + 0.8 && Math.abs(e.x - camX) < (e.w || 2) / 2) continue;
+      if (e.z - len / 2 < camZ + 1.6 && Math.abs(e.x - camX) < (e.w || 2) / 2) continue;
+      // small obstacles disappear once they are behind the runner
+      if (e.kind !== 'train' && e.z < -2.2) continue;
     }
     list.push(e);
   }
   list.sort((a, b) => (pass === 0 ? b.z - a.z : a.z - b.z));
-  for (const e of list) drawEntity(g, e);
+  const ctx = g.ctx;
+  for (const e of list) {
+    const a = e.kind === 'train' || e.kind === 'coin' || e.kind === 'power' ? 1 : clamp((e.z + 3) / 6, 0, 1);
+    if (a <= 0.02) continue;
+    if (a < 1) ctx.globalAlpha = a;
+    drawEntity(g, e);
+    if (a < 1) ctx.globalAlpha = 1;
+  }
 }
 
 function drawEntity(g, e) {
@@ -224,7 +238,7 @@ function drawCoin(g, e) {
   const q = project(g, e.x, e.y + Math.sin(e.bob * 2.4) * 0.06, e.z);
   if (!q) return;
   const ctx = g.ctx;
-  const r = Math.max(2, q.s * 0.33);
+  const r = Math.max(2, q.s * 0.25);
   const spin = Math.cos(e.spin);
   ctx.save();
   ctx.translate(q.x, q.y);
@@ -346,10 +360,29 @@ function drawPower(g, e) {
   ctx.restore();
 }
 
+
+// soft directional shadow cast on the ballast (sun is up and to the right)
+function groundShadow(g, e) {
+  const h = e.h || 1;
+  const off = -h * 0.62;
+  const ext = h * 0.85;
+  const y = 0.02;
+  const z1 = nearZ(g, e.z - e.len / 2 - 0.2);
+  const z2 = nearZ(g, e.z + e.len / 2 + ext);
+  const pts = [
+    project(g, e.x - e.w / 2 + off, y, z1),
+    project(g, e.x + e.w / 2 + off, y, z1),
+    project(g, e.x + e.w / 2 + off * 0.55, y, z2),
+    project(g, e.x - e.w / 2 + off * 1.15, y, z2),
+  ];
+  if (pts.every(Boolean)) poly(g.ctx, pts, rgba('#06040a', 0.36));
+}
+
 // ------------------------------------------------------------------ trains --
 function drawTrain(g, e) {
   const ctx = g.ctx;
   const pal = g.pal;
+  groundShadow(g, e);
   const base = mix(e.color, '#1a1c28', 0.62);
   const col = {
     front: shade(base, -0.05),
@@ -521,11 +554,12 @@ function drawTrain(g, e) {
 function drawBarrier(g, e) {
   const ctx = g.ctx;
   const pal = g.pal;
+  groundShadow(g, e);
   const faces = box(g, e.x, 0, e.z, e.w, e.h, e.len, {
-    front: '#efe3c8',
-    side: '#bda88a',
-    top: '#fff8e6',
-  }, { lw: 2.2 });
+    front: '#e3d3b4',
+    side: '#b09a78',
+    top: '#c4ae8c',
+  }, { lw: 2.4 });
   if (!faces) return;
   const { cN, dN, eN, fN } = faces;
   const F = (u, v) => ({
@@ -533,48 +567,76 @@ function drawBarrier(g, e) {
     y: lerp(lerp(cN.y, dN.y, u), lerp(fN.y, eN.y, u), v),
   });
   const faceW = Math.hypot(dN.x - cN.x, dN.y - cN.y);
-  if (faceW < 10) return;
-  // hazard stripes
+  if (faceW < 9) return;
+
   const a = F(0, 0), b = F(1, 0), c = F(1, 1), d = F(0, 1);
+  const facePath = () => {
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(d.x, d.y);
+    ctx.closePath();
+  };
+
+  // striped band across the middle of the barrier
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.lineTo(c.x, c.y);
-  ctx.lineTo(d.x, d.y);
-  ctx.closePath();
+  facePath();
   ctx.clip();
-  ctx.translate((a.x + c.x) / 2, (a.y + c.y) / 2);
-  ctx.rotate(-0.55);
+  const bandTop = 0.28, bandBot = 0.76;
+  const q1 = F(0, bandTop), q2 = F(1, bandTop), q3 = F(1, bandBot), q4 = F(0, bandBot);
+  ctx.beginPath();
+  ctx.moveTo(q1.x, q1.y);
+  ctx.lineTo(q2.x, q2.y);
+  ctx.lineTo(q3.x, q3.y);
+  ctx.lineTo(q4.x, q4.y);
+  ctx.closePath();
+  ctx.fillStyle = pal.accent2;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.translate((q1.x + q3.x) / 2, (q1.y + q3.y) / 2);
+  ctx.rotate(-0.6);
   const span = faceW * 3;
-  const bh = Math.max(2, faceW * 0.14);
-  for (let i = -8; i < 8; i++) {
-    ctx.fillStyle = i % 2 === 0 ? pal.accent2 : INK;
+  const bh = Math.max(2, faceW * 0.13);
+  for (let i = -9; i < 9; i++) {
+    ctx.fillStyle = i % 2 === 0 ? INK : pal.accent;
     ctx.fillRect(-span, i * bh, span * 2, bh);
   }
   ctx.restore();
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.lineTo(c.x, c.y);
-  ctx.lineTo(d.x, d.y);
-  ctx.closePath();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = Math.max(1.4, faceW * 0.035);
-  ctx.stroke();
+  // top-edge shading + scuffs
+  const sg = ctx.createLinearGradient(0, c.y, 0, a.y);
+  sg.addColorStop(0, 'rgba(10,10,16,0.32)');
+  sg.addColorStop(0.35, 'rgba(10,10,16,0)');
+  sg.addColorStop(1, 'rgba(10,10,16,0.24)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(a.x, c.y, faceW, a.y - c.y);
   ctx.restore();
 
-  // top light
+  facePath();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(1.6, faceW * 0.035);
+  ctx.stroke();
+
+  // reflector studs
+  for (const u of [0.2, 0.8]) {
+    const p = F(u, 0.14);
+    ctx.fillStyle = '#fff8e6';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(1, faceW * 0.02), 0, 6.3);
+    ctx.fill();
+  }
+
+  // warning lamp on the top edge
   const p = F(0.5, 1);
-  const rr = Math.max(3, faceW * 0.07);
+  const rr = Math.max(2.5, faceW * 0.055);
   const gl = ctx.createRadialGradient(p.x, p.y - rr, 1, p.x, p.y - rr, rr * 4);
-  gl.addColorStop(0, rgba('#ff7a3d', 0.8));
+  gl.addColorStop(0, rgba('#ff7a3d', 0.85));
   gl.addColorStop(1, rgba('#ff7a3d', 0));
   ctx.fillStyle = gl;
   ctx.fillRect(p.x - rr * 4, p.y - rr * 5, rr * 8, rr * 8);
   ctx.beginPath();
-  ctx.arc(p.x, p.y - rr, rr, 0, TAU);
+  ctx.arc(p.x, p.y - rr * 0.8, rr, 0, 6.3);
   ctx.fillStyle = '#ffb35c';
   ctx.fill();
   ctx.strokeStyle = INK;
@@ -584,6 +646,7 @@ function drawBarrier(g, e) {
 
 function drawCrate(g, e) {
   const ctx = g.ctx;
+  groundShadow(g, e);
   const faces = box(g, e.x, 0, e.z, e.w, e.h, e.len, {
     front: '#3b7a54',
     side: '#2a5a3d',
@@ -618,6 +681,7 @@ function drawCrate(g, e) {
 function drawGate(g, e) {
   const ctx = g.ctx;
   const pal = g.pal;
+  groundShadow(g, { x: e.x, z: e.z, w: e.w, len: e.len, h: 0.5 });
   // posts
   for (const s of [-1, 1]) {
     box(g, s * 4.85, 0, e.z, 0.34, 3.9, 0.34, {
@@ -667,10 +731,37 @@ function drawGate(g, e) {
         ctx.stroke();
       }
       ctx.restore();
+      // giant "duck!" chevrons
+      for (let k = 0; k < 2; k++) {
+        const yy = 0.42 + k * 0.22;
+        const l = F(0.3, yy + 0.14), c2 = F(0.5, yy), r = F(0.7, yy + 0.14);
+        ctx.beginPath();
+        ctx.moveTo(l.x, l.y);
+        ctx.lineTo(c2.x, c2.y);
+        ctx.lineTo(r.x, r.y);
+        ctx.strokeStyle = rgba(pal.accent, 0.95);
+        ctx.lineWidth = Math.max(2, faceW * 0.022);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.strokeStyle = rgba(INK, 0.6);
+        ctx.lineWidth = Math.max(3, faceW * 0.034);
+        ctx.globalAlpha = 0.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // rivets
+      ctx.fillStyle = rgba('#c9d4e6', 0.25);
+      for (let i = 0; i < 10; i++) {
+        const p = F(0.06 + i * 0.1, 0.9);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, faceW * 0.008), 0, 6.3);
+        ctx.fill();
+      }
       // glyph blocks (fake korean signage)
-      const bw = faceW * 0.055;
+      const bw = faceW * 0.05;
       for (let i = 0; i < 5; i++) {
-        const p = F(0.36 + i * 0.07, 0.52);
+        const p = F(0.4 + i * 0.05, 0.66);
         ctx.fillStyle = i % 2 ? pal.accent : rgba('#eaf6ff', 0.85);
         ctx.fillRect(p.x - bw * 0.4, p.y - bw * 0.6, bw * 0.8, bw * 1.2);
       }

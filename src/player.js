@@ -77,6 +77,9 @@ export function playerAction(g, action) {
       p.jumpCount++;
       p.squash = -0.16;
       g.sfx('jump');
+      g.particles.spawn('ring', p.x, 0.06, 0.3, {
+        color: 'rgba(255,240,210,0.65)', size: 0.22, life: 0.4, grav: 0, world: true,
+      });
       for (let i = 0; i < 7; i++) {
         g.particles.spawn('dot', p.x + rand(-0.3, 0.3), 0.05, 0.1, {
           color: 'rgba(235,222,198,0.85)', size: rand(0.08, 0.2), vx: rand(-1.2, 1.2), vy: rand(0.6, 2.4), vz: rand(0, 2), life: rand(0.25, 0.5), grav: 1.4, drag: 2.6,
@@ -137,6 +140,7 @@ export function updatePlayer(g, dt) {
       p.squash = 0.2 + impact * 0.3;
       p.landPulse = 1;
       g.sfx('land');
+      if (impact > 0.35) g.shake(2.5 + impact * 3);
       for (let i = 0; i < 8; i++) {
         g.particles.spawn('dot', p.x + rand(-0.4, 0.4), 0.04, 0.1, {
           color: 'rgba(235,220,196,0.85)', size: rand(0.07, 0.18), vx: rand(-2.2, 2.2), vy: rand(0.4, 1.8), vz: rand(0, 2), life: rand(0.2, 0.5), grav: 1.6, drag: 2.4,
@@ -415,6 +419,26 @@ function figure(g, p, mode) {
     ctx.lineWidth = 0.042;
     ctx.lineCap = 'round';
     ctx.stroke();
+    // shoulder seams
+    ctx.beginPath();
+    ctx.moveTo(-0.3, 1.28);
+    ctx.quadraticCurveTo(-0.16, 1.24, -0.12, 1.1);
+    ctx.moveTo(0.3, 1.28);
+    ctx.quadraticCurveTo(0.16, 1.24, 0.12, 1.1);
+    ctx.strokeStyle = rgba('#141827', 0.85);
+    ctx.lineWidth = 0.03;
+    ctx.stroke();
+    // cross strap + buckle
+    ctx.beginPath();
+    ctx.moveTo(-0.24, 1.36);
+    ctx.lineTo(0.2, 1.0);
+    ctx.strokeStyle = '#1a1e30';
+    ctx.lineWidth = 0.055;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd34e';
+    ctx.lineWidth = 0.022;
+    ctx.stroke();
     // seam + belt
     ctx.beginPath();
     ctx.moveTo(-0.29, 0.98);
@@ -642,10 +666,14 @@ export function drawPlayer(g, p, opts = {}) {
     const hNorm = clamp(p.y / 2.6, 0, 1);
     const shW = lerp(0.5, 0.32, hNorm);
     ctx.save();
-    ctx.globalAlpha = lerp(0.32, 0.08, hNorm);
-    ctx.fillStyle = '#05050a';
+    ctx.globalAlpha = lerp(0.5, 0.1, hNorm);
+    const rg = ctx.createRadialGradient(gy.x, gy.y, 1, gy.x, gy.y, s * shW * 1.25);
+    rg.addColorStop(0, 'rgba(5,5,10,0.95)');
+    rg.addColorStop(0.65, 'rgba(5,5,10,0.55)');
+    rg.addColorStop(1, 'rgba(5,5,10,0)');
+    ctx.fillStyle = rg;
     ctx.beginPath();
-    ctx.ellipse(gy.x, gy.y, s * shW, s * shW * 0.3, 0, 0, TAU);
+    ctx.ellipse(gy.x, gy.y, s * shW * 1.25, s * shW * 0.42, 0, 0, TAU);
     ctx.fill();
     ctx.restore();
   }
@@ -657,6 +685,12 @@ export function drawPlayer(g, p, opts = {}) {
   if (!p.alive) ctx.rotate(-Math.min(p.deadT * 2.1, 1.25));
   const sq = p.squash;
   ctx.scale(1 + sq * 0.4, 1 - sq * 0.4);
+  // lean into the run
+  if (p.alive) {
+    ctx.translate(0, 0.06);
+    ctx.rotate(-0.075 - clamp((g.speed - 30) * 0.0012, 0, 0.05));
+    ctx.translate(0, -0.06);
+  }
 
   if (p.roll > 0 && !ghost) {
     drawRoll(g, p, s);
@@ -673,6 +707,25 @@ export function drawPlayer(g, p, opts = {}) {
   }
   figure(g, p, ghost ? 'ghost' : 'normal');
   ctx.restore();
+
+  // wind streaks behind the runner at speed
+  if (!ghost && g.speed > 42) {
+    const amt = clamp((g.speed - 42) / 34, 0, 1);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const yy = feet.y - s * (0.85 + i * 0.28);
+      const len = s * (0.9 + i * 0.25) * (0.6 + amt);
+      const off = Math.sin(g.time * 9 + i * 1.7) * 6;
+      ctx.strokeStyle = i % 3 === 0 ? rgba('#fff4d8', 0.35 * amt) : rgba(g.pal.accent, 0.28 * amt);
+      ctx.lineWidth = 1.5 + (3 - i) * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(feet.x - s * 0.42 + off, yy);
+      ctx.lineTo(feet.x - s * 0.42 - len, yy + 4 + i * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 // ------------------------------------------------------------------- roll --

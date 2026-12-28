@@ -2,7 +2,7 @@
 // SUBWAY SUFFER — the world: sky, city, tunnel, rails, weather, the inspector
 // ---------------------------------------------------------------------------
 import { TAU, clamp, lerp, mix, shade, rgba, mulberry32, hex2rgb } from './util.js';
-import { project, nearZ, poly, inkStroke, INK, box } from './art.js';
+import { project, nearZ, poly, inkStroke, INK, box, FONT } from './art.js';
 import { TRACK_HALF } from './config.js';
 
 // ---------------------------------------------------------------- biomes ---
@@ -226,6 +226,29 @@ function drawSky(g) {
     ctx.beginPath();
     ctx.arc(sx - r * 0.25, sy - r * 0.25, r * 0.55, 0, TAU);
     ctx.fill();
+    ctx.restore();
+
+    // god rays
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 11; i++) {
+      const a = -0.15 + (i / 11) * Math.PI * 1.05 + Math.sin(g.time * 0.25 + i) * 0.01;
+      const len = Math.max(W, H) * (0.5 + (i % 3) * 0.14);
+      const w0 = r * (0.06 + (i % 4) * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(sx + Math.cos(a) * r * 0.9, sy + Math.sin(a) * r * 0.9);
+      ctx.lineTo(sx + Math.cos(a - 0.05) * len, sy + Math.sin(a - 0.05) * len);
+      ctx.lineTo(sx + Math.cos(a + 0.05) * len, sy + Math.sin(a + 0.05) * len);
+      ctx.closePath();
+      ctx.fillStyle = rgba(pal.sunGlow, 0.05);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(sx + Math.cos(a) * r * 0.9, sy + Math.sin(a) * r * 0.9);
+      ctx.lineTo(sx + Math.cos(a) * len, sy + Math.sin(a) * len);
+      ctx.strokeStyle = rgba(pal.sun, 0.07);
+      ctx.lineWidth = w0;
+      ctx.stroke();
+    }
     ctx.restore();
 
     // birds
@@ -568,6 +591,14 @@ function drawGround(g) {
     ctx.restore();
   }
 
+  // sunlight pooling down the line
+  const pool = ctx.createRadialGradient(W * 0.6, hz, 10, W * 0.6, hz, H * 0.7);
+  pool.addColorStop(0, rgba(pal.sunGlow, 0.2));
+  pool.addColorStop(0.5, rgba(pal.sunGlow, 0.06));
+  pool.addColorStop(1, rgba(pal.sunGlow, 0));
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, hz, W, H - hz);
+
   // moving plates
   const pOff = mod(g.dist, 7.2);
   for (let k = -2; k < 20; k++) {
@@ -605,22 +636,39 @@ function drawGround(g) {
       ctx.stroke();
     }
     // warning dashes on the platform edge
-    for (let k = -2; k < 16; k++) {
+    for (let k = 0; k < 16; k++) {
       const z = 2 + k * 4.6 - mod(g.dist, 4.6);
+      if (z < 2.5) continue;
       const x1 = s * (TRACK_HALF + 0.15);
       const x2 = s * (TRACK_HALF + 0.5);
       quad(Math.min(x1, x2), Math.max(x1, x2), z, z + 2, 0.46, rgba(pal.accent2, 0.3));
     }
   }
 
-  // sleepers
+  // sleepers — three tones + tie plates so the bed has real texture up close
   const sOff = mod(g.dist, 1.75);
+  const sleepTop = shade(pal.sleeper, 0.2);
+  const sleepLip = shade(pal.sleeper, 0.42);
   for (let k = -5; k < 56; k++) {
     const z = 1.4 + k * 1.75 - sOff;
     if (z < zNear) continue;
     if (z > 88) break;
-    quad(-4.15, 4.15, z, z + 0.6, 0.035, pal.sleeper);
-    quad(-4.15, 4.15, z, z + 0.1, 0.04, rgba('#ffffff', 0.06));
+    quad(-4.15, 4.15, z, z + 0.62, 0.035, sleepTop);
+    quad(-4.15, 4.15, z, z + 0.18, 0.042, sleepLip);
+    quad(-4.15, 4.15, z + 0.5, z + 0.62, 0.042, rgba('#000000', 0.22));
+    if (z < 34) {
+      for (const rx of [-2.97, -1.53, -0.72, 0.72, 1.53, 2.97]) {
+        quad(rx - 0.15, rx + 0.15, z + 0.12, z + 0.5, 0.048, rgba(pal.rail, 0.16), 0.9);
+      }
+    }
+    // ballast grit between ties
+    if (z < 22) {
+      const n = Math.sin(k * 12.9898) * 43758.5453;
+      for (let q = 0; q < 3; q++) {
+        const fx = (n * (q + 1.7)) % 8 - 4;
+        quad(fx, fx + 0.16, z + 0.66, z + 0.78, 0.03, rgba(pal.rail, 0.07), 0.8);
+      }
+    }
   }
 
   // rails
@@ -644,7 +692,7 @@ function drawGround(g) {
   // near-camera ink
   const vg = ctx.createLinearGradient(0, H * 0.66, 0, H);
   vg.addColorStop(0, rgba(INK, 0));
-  vg.addColorStop(1, rgba(INK, 0.4));
+  vg.addColorStop(1, rgba(INK, 0.3));
   ctx.fillStyle = vg;
   ctx.fillRect(0, H * 0.66, W, H * 0.34);
 }
@@ -695,6 +743,199 @@ function drawProps(g) {
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + Math.abs(a.y - b.y) * 0.08 + 12, b.x, b.y);
+      ctx.stroke();
+    }
+  }
+
+  // station canopy over both platforms (strong receding perspective)
+  for (const s of [-1, 1]) {
+    const xin = s * 4.9;
+    const xout = s * 8.6;
+    const y = 3.85;
+    const p1 = project(g, xin, y, nearZ(g, -4));
+    const p2 = project(g, xout, y, nearZ(g, -4));
+    const p3 = project(g, xout, y, 130);
+    const p4 = project(g, xin, y, 130);
+    if (p1 && p2 && p3 && p4) {
+      const cg = ctx.createLinearGradient(p1.x, p1.y, p2.x, p2.y);
+      cg.addColorStop(0, shade(pal.track, -0.28));
+      cg.addColorStop(1, shade(pal.track, -0.6));
+      poly(ctx, [p1, p2, p3, p4], cg);
+      ctx.strokeStyle = rgba(INK, 0.7);
+      ctx.lineWidth = Math.max(1.4, p1.s * 0.012);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p4.x, p4.y);
+      ctx.stroke();
+    }
+    // fascia + neon strip along the canopy edge
+    const f1 = project(g, xin, y - 0.42, nearZ(g, -4));
+    const f2 = project(g, xin, y, nearZ(g, -4));
+    const f3 = project(g, xin, y, 130);
+    const f4 = project(g, xin, y - 0.42, 130);
+    if (f1 && f2 && f3 && f4) {
+      poly(ctx, [f1, f2, f3, f4], shade(pal.track, 0.06));
+      ctx.strokeStyle = rgba(INK, 0.75);
+      ctx.lineWidth = Math.max(1.2, f1.s * 0.01);
+      ctx.stroke();
+      const n1 = project(g, xin - s * 0.05, y - 0.2, nearZ(g, -4));
+      const n2 = project(g, xin - s * 0.05, y - 0.2, 130);
+      if (n1 && n2) {
+        ctx.strokeStyle = rgba(pal.accent, 0.85);
+        ctx.lineWidth = Math.max(1.4, n1.s * 0.014);
+        ctx.beginPath();
+        ctx.moveTo(n1.x, n1.y);
+        ctx.lineTo(n2.x, n2.y);
+        ctx.stroke();
+        const gl = ctx.createLinearGradient(n1.x, n1.y, n1.x, n1.y + n1.s * 1.2);
+        gl.addColorStop(0, rgba(pal.accent, 0.22));
+        gl.addColorStop(1, rgba(pal.accent, 0));
+        ctx.fillStyle = gl;
+        ctx.fillRect(Math.min(n1.x, n2.x), n1.y, Math.abs(n2.x - n1.x) + 2, n1.s * 1.2);
+      }
+    }
+    // warm lamp boxes under the canopy so the roof reads as a roof
+    for (let z = 22; z < 120; z += 12) {
+      const zz = z - mod(g.dist, 12);
+      if (zz < 4) continue;
+      const lp = project(g, xin + s * 1.5, 3.6, nearZ(g, zz));
+      if (!lp) continue;
+      const lw2 = Math.max(2, lp.s * 0.55);
+      const lh2 = Math.max(1.4, lp.s * 0.16);
+      ctx.fillStyle = shade(pal.track, 0.5);
+      ctx.fillRect(lp.x - lw2 / 2, lp.y, lw2, lh2);
+      ctx.strokeStyle = rgba(INK, 0.8);
+      ctx.lineWidth = Math.max(0.8, lh2 * 0.18);
+      ctx.strokeRect(lp.x - lw2 / 2, lp.y, lw2, lh2);
+      const rr = lw2 * 2.1;
+      const gl = ctx.createRadialGradient(lp.x, lp.y + lh2, 1, lp.x, lp.y + lh2, rr);
+      gl.addColorStop(0, rgba(pal.glow, 0.28));
+      gl.addColorStop(1, rgba(pal.glow, 0));
+      ctx.fillStyle = gl;
+      ctx.fillRect(lp.x - rr, lp.y, rr * 2, rr * 1.3);
+    }
+    // canopy pillars
+    for (let z = 10; z < 120; z += 24) {
+      const zz = z - mod(g.dist, 24);
+      if (zz < 2) continue;
+      box(g, s * 7.8, 0, zz, 0.4, y, 0.4, {
+        front: shade(pal.track, 0.14),
+        side: shade(pal.track, -0.18),
+        top: shade(pal.track, 0.3),
+      }, { lw: 1.5 });
+    }
+  }
+
+  // platform poster walls facing the runner — big, readable, they rush past
+  const bOff = mod(g.dist, 34);
+  const SIGNS = [
+    ['LINE 09', '#ff2e63'],
+    ['SUFFER', '#ffd34e'],
+    ['RAMEN', '#33e6ff'],
+    ['MIND\nTHE GAP', '#ff7a2f'],
+    ['EXPRESS', '#f4efe2'],
+    ['NO\nENTRY', '#e8262b'],
+  ];
+  for (let k = 0; k < 4; k++) {
+    const z = 14 + k * 34 - bOff;
+    if (z < 4 || z > 150) continue;
+    for (const s of [-1, 1]) {
+      const x = s * 7.55;
+      const yTop = 6.25;
+      const yBot = 3.95;
+      const wz = 2.7;
+      const fx = x - s * 0.18;
+      const a = project(g, fx - wz / 2, yTop, nearZ(g, z));
+      const b = project(g, fx + wz / 2, yTop, nearZ(g, z));
+      const c = project(g, fx + wz / 2, yBot, nearZ(g, z));
+      const d = project(g, fx - wz / 2, yBot, nearZ(g, z));
+      if (!a || !b || !c || !d) continue;
+      const idx = (k + (s > 0 ? 3 : 0)) % SIGNS.length;
+      const [word, col0] = SIGNS[idx];
+      const col = col0;
+      const w = Math.abs(b.x - a.x);
+      const h = Math.abs(d.y - a.y);
+      if (w < 6 || h < 6) continue;
+
+      // backing shadow box (thickness) so the sign has physical depth
+      const ba = project(g, fx + s * 0.55, yTop, nearZ(g, z));
+      const bd = project(g, fx + s * 0.55, yBot, nearZ(g, z));
+      if (ba && bd) {
+        const farA = project(g, fx + s * 0.55, yTop, nearZ(g, z) + 0.6);
+        const farD = project(g, fx + s * 0.55, yBot, nearZ(g, z) + 0.6);
+        if (farA && farD) {
+          poly(ctx, [ba, bd, farD, farA], shade(pal.track, -0.5));
+          ctx.strokeStyle = rgba(INK, 0.8);
+          ctx.lineWidth = Math.max(1, w * 0.02);
+          ctx.stroke();
+        }
+        poly(ctx, [a, d, bd, ba], shade(pal.track, -0.2));
+        ctx.strokeStyle = rgba(INK, 0.8);
+        ctx.stroke();
+      }
+
+      // poster face
+      const fg = ctx.createLinearGradient(a.x, a.y, d.x, d.y);
+      fg.addColorStop(0, '#11131f');
+      fg.addColorStop(0.55, shade(col, -0.55));
+      fg.addColorStop(1, '#0a0b12');
+      poly(ctx, [a, b, c, d], fg);
+      ctx.save();
+      poly(ctx, [a, b, c, d]);
+      ctx.clip();
+      // diagonal shine
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(a.x + w * 0.1, a.y);
+      ctx.lineTo(a.x + w * 0.42, a.y);
+      ctx.lineTo(a.x + w * 0.02, d.y);
+      ctx.lineTo(a.x - w * 0.2, d.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // headline
+      const nLines = word.split('\n').length;
+      const fs = Math.max(6, (h * 0.5) / nLines);
+      ctx.font = `${fs}px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(1.5, fs * 0.12);
+      ctx.strokeStyle = rgba(INK, 0.9);
+      const cx = (a.x + b.x + c.x + d.x) / 4;
+      const cy = (a.y + b.y + c.y + d.y) / 4;
+      const lines = word.split('\n');
+      lines.forEach((ln, i) => {
+        const ly = cy + (i - (lines.length - 1) / 2) * fs * 1.02;
+        ctx.strokeText(ln, cx, ly);
+        ctx.fillStyle = i === 0 ? '#f8f2e4' : rgba(col, 0.95);
+        ctx.fillText(ln, cx, ly);
+      });
+      // halftone dot corner
+      ctx.fillStyle = rgba(col, 0.75);
+      for (let r = 0; r < 3; r++)
+        for (let q = 0; q < 3 - r; q++)
+          ctx.fillRect(a.x + w * 0.06 + q * w * 0.055, d.y - h * 0.1 - r * h * 0.05, Math.max(1.5, w * 0.026), Math.max(1.5, w * 0.026));
+      ctx.restore();
+      ctx.strokeStyle = rgba(INK, 0.9);
+      ctx.lineWidth = Math.max(1.3, w * 0.035);
+      poly(ctx, [a, b, c, d]);
+      ctx.stroke();
+      // neon tube along the inner edge + bloom
+      const edgeX = cx > g.W / 2 ? Math.max(a.x, b.x) - w * 0.035 : Math.min(a.x, b.x) + w * 0.035;
+      const na = { x: edgeX, y: a.y + h * 0.04 };
+      const nd = { x: edgeX, y: d.y - h * 0.04 };
+      const rGlow = Math.max(8, w * 0.55);
+      const gl = ctx.createRadialGradient(na.x, (na.y + nd.y) / 2, 1, na.x, (na.y + nd.y) / 2, rGlow);
+      gl.addColorStop(0, rgba(col, 0.4));
+      gl.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = gl;
+      ctx.fillRect(na.x - rGlow, na.y - rGlow * 0.4, rGlow * 2, (nd.y - na.y) + rGlow * 0.8);
+      ctx.strokeStyle = rgba(col, 1);
+      ctx.lineWidth = Math.max(1.6, w * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(na.x, na.y);
+      ctx.lineTo(nd.x, nd.y);
       ctx.stroke();
     }
   }

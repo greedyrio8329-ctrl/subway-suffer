@@ -35,10 +35,10 @@ export class Game {
     this.dt = 0;
     this.state = 'title';
     this.last = 0;
-    this.horizonFrac = 0.47;
+    this.horizonFrac = 0.435;
 
     this.cam = {
-      x: 0, y: 2.4, z: -8.6, focal: 1000, baseFocal: 1000, cx: 0, hy: 0, zoom: 1, roll: 0,
+      x: 0, y: 2.35, z: -8.2, focal: 1000, baseFocal: 1000, cx: 0, hy: 0, zoom: 1, roll: 0,
     };
 
     this.dist = 0;
@@ -152,7 +152,7 @@ export class Game {
     this.canvas.height = Math.floor(H * this.dpr);
     this.canvas.style.width = W + 'px';
     this.canvas.style.height = H + 'px';
-    this.cam.baseFocal = Math.max(W * 0.8, H * 0.98);
+    this.cam.baseFocal = Math.max(H * 1.44, W * 0.66);
     this.cam.focal = this.cam.baseFocal;
     this.cam.cx = W / 2;
     this.cam.hy = H * this.horizonFrac;
@@ -161,8 +161,8 @@ export class Game {
     this.grain = this.ctx.createPattern(grainTile(128), 'repeat');
     this.vignette = this.ctx.createRadialGradient(W / 2, H * 0.52, Math.min(W, H) * 0.3, W / 2, H * 0.55, Math.max(W, H) * 0.78);
     this.vignette.addColorStop(0, 'rgba(0,0,0,0)');
-    this.vignette.addColorStop(0.72, 'rgba(0,0,0,0.22)');
-    this.vignette.addColorStop(1, 'rgba(0,0,0,0.72)');
+    this.vignette.addColorStop(0.62, 'rgba(0,0,0,0.2)');
+    this.vignette.addColorStop(1, 'rgba(0,0,0,0.82)');
 
     buildBackdrop(this);
   }
@@ -398,13 +398,13 @@ export class Game {
     if (this.state === 'title') {
       const shift = clamp((this.W - 560) / 700, 0, 1) * 1.5;
       c.x = damp(c.x, p.x + shift + Math.sin(t * 0.33) * 0.35, 2, dt);
-      c.y = damp(c.y, 2.4 + Math.sin(t * 0.47) * 0.1, 2, dt);
+      c.y = damp(c.y, 2.35 + Math.sin(t * 0.47) * 0.1, 2, dt);
       c.zoom = damp(c.zoom, 0.98 + Math.sin(t * 0.31) * 0.03, 2, dt);
       c.roll = damp(c.roll, Math.sin(t * 0.24) * 0.008, 2, dt);
     } else {
       const bob = p.onGround && this.state === 'run' ? Math.sin(p.ph * 2) * 0.02 : 0;
-      c.x = damp(c.x, p.x * 0.26, 9, dt);
-      c.y = damp(c.y, 2.4 + Math.min(p.y, 3.2) * 0.09 + bob, 9, dt);
+      c.x = damp(c.x, p.x * 0.62, 10, dt);
+      c.y = damp(c.y, 2.35 + Math.min(p.y, 3.2) * 0.1 + bob, 9, dt);
       const zk = this.fx.zoomKick;
       const spdZoom = (this.speed - START_SPEED) / 150;
       c.zoom = damp(c.zoom, 1 + spdZoom + zk + fear * 0.025, 7, dt);
@@ -417,7 +417,7 @@ export class Game {
     this.fx.shakeY = Math.cos(t * 61.3) * sh * 0.8 + Math.sin(t * 29.1) * sh * 0.4;
     c.cx = this.W / 2 + this.fx.shakeX;
     c.hy = this.H * this.horizonFrac + this.fx.shakeY;
-    c.z = -8.6 - this.fx.zoomKick * 4;
+    c.z = -8.2 - this.fx.zoomKick * 4;
     this.fx.shakeMag *= Math.exp(-9 * dt);
     if (this.fx.shakeMag < 0.05) this.fx.shakeMag = 0;
   }
@@ -976,7 +976,7 @@ export class Game {
     if (this.halftone) {
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.075;
+      ctx.globalAlpha = 0.1;
       ctx.fillStyle = this.halftone;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
