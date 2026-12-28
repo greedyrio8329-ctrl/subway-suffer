@@ -1,0 +1,14 @@
+{
+  "name": "subway-suffer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SUBWAY SUFFER — an endless manhwa-comic subway runner with hand-inked art and a fully procedural soundtrack.",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

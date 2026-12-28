@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#08070d" />
+<title>SUBWAY SUFFER — manhwa edition</title>
+<meta name="description" content="An endless manhwa-comic subway run. Ink, neon, trains and a very angry inspector." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%230a0a10' d='M32 2l8 18 20 4-14 15 3 21-17-10-17 10 3-21L4 24l20-4z'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23ff2e63'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<canvas id="game" aria-label="Subway Suffer game canvas"></canvas>
+
+<!-- ============================== HUD ============================== -->
+<div id="hud" class="hud hidden">
+  <div class="hud-left">
+    <div class="score-panel">
+      <div class="score-top">
+        <span class="label">SCORE</span>
+        <span class="value" id="score">0</span>
+      </div>
+      <div class="meta"><b id="dist">0</b> M <span>·</span> <b id="coins">0</b> COINS</div>
+    </div>
+  </div>
+
+  <div class="hud-right">
+    <div class="lives" id="lives"><i></i><i></i><i></i></div>
+    <div class="hud-btns">
+      <button class="icon-btn sound-toggle" id="btn-sound" title="Sound (M)">♪</button>
+      <button class="icon-btn" id="btn-pause" title="Pause (P)">❚❚</button>
+    </div>
+  </div>
+
+  <div class="combo" id="combo"><b id="combo-n">0</b><small>COMBO</small></div>
+
+  <div class="powers" id="powers">
+    <div class="power" data-power="magnet"><b>MAGNET</b><span class="bar"><i></i></span></div>
+    <div class="power" data-power="board"><b>INK BOARD</b><span class="bar"><i></i></span></div>
+    <div class="power" data-power="x2"><b>×2 SCORE</b><span class="bar"><i></i></span></div>
+  </div>
+
+  <div class="hint" id="hint"></div>
+</div>
+
+<!-- ============================ TITLE ============================= -->
+<div id="title-screen" class="screen title-screen">
+  <button class="icon-btn sound-toggle title-sound" id="btn-sound-title" title="Sound (M)">♪</button>
+  <div class="title-head">
+    <div class="kicker"><span class="dot"></span> SEOUL LINE 09 <span class="dot"></span> MANHWA EDITION</div>
+    <h1 class="logo">
+      <span class="logo-sub">SUBWAY</span>
+      <span class="logo-main">SUFFER</span>
+    </h1>
+    <div class="tagline">RUN THE LINE<span class="sep">/</span>EAT THE INK<span class="sep">/</span>DON'T LOOK BACK</div>
+  </div>
+
+  <div class="title-panel panel">
+    <button class="btn primary" id="btn-run">RUN <span class="tri">▶</span></button>
+    <button class="btn ghostish" id="btn-how">HOW TO PLAY</button>
+    <div class="best-line">BEST <b id="best-score">0</b></div>
+    <div class="tiny">SPACE / TAP TO START</div>
+  </div>
+
+  <div class="howto hidden" id="howto">
+    <div class="howto-card panel">
+      <h2>HOW TO SUFFER</h2>
+      <ul>
+        <li><span class="keys"><kbd>←</kbd><kbd>→</kbd></span><span>switch lane / swipe sideways</span></li>
+        <li><span class="keys"><kbd>↑</kbd><kbd>SPACE</kbd></span><span>jump · land on train roofs / swipe up</span></li>
+        <li><span class="keys"><kbd>↓</kbd></span><span>roll under beams · in air = dive / swipe down</span></li>
+        <li><span class="keys"><kbd>P</kbd><kbd>M</kbd></span><span>pause · mute</span></li>
+      </ul>
+      <p class="howto-note">Grab <b>MAGNET</b>, <b>INK BOARD</b> and <b>×2</b> orbs. Three hits and the inspector gets you.</p>
+      <button class="btn ghostish" id="btn-how-close">GOT IT</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ PAUSE ============================= -->
+<div id="pause-screen" class="screen pause-screen hidden">
+  <div class="pause-card panel">
+    <div class="stamp-mini">PAUSED</div>
+    <h2>TAKE A BREATH</h2>
+    <p>The line is not going anywhere. Probably.</p>
+    <div class="row">
+      <button class="btn primary" id="btn-resume">RESUME</button>
+      <button class="btn ghostish" id="btn-quit">TITLE</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================== GAME OVER ========================== -->
+<div id="over-screen" class="screen over-screen hidden">
+  <div class="over-card panel">
+    <div class="stamp" id="over-stamp">GAME OVER</div>
+    <h2>YOU SUFFERED</h2>
+    <div class="stats">
+      <div><small>SCORE</small><b id="over-score">0</b></div>
+      <div><small>METERS</small><b id="over-dist">0</b></div>
+      <div><small>COINS</small><b id="over-coins">0</b></div>
+      <div><small>BEST</small><b id="over-best">0</b></div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-retry">RUN AGAIN</button>
+      <button class="btn ghostish" id="btn-menu">TITLE</button>
+    </div>
+    <div class="tiny">ENTER / TAP TO RETRY</div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
