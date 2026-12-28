@@ -627,6 +627,14 @@ function drawGround(g) {
       poly(ctx, [t1, t2, t3, t4], platTop);
       poly(ctx, [t1, t2, t3, t4], rgba(pal.accent, 0.05));
     }
+    // platform tile seams — kills the flat slab look
+    for (let k = 0; k < 26; k++) {
+      const z = 3 + k * 4.2 - mod(g.dist, 4.2);
+      if (z < 1) continue;
+      quad(Math.min(xi, xo), Math.max(xi, xo), z, z + 0.12, 0.452, rgba(INK, 0.28));
+    }
+    const xm = s * (TRACK_HALF + 1.4);
+    quad(Math.min(xm, xm + s * 0.1), Math.max(xm, xm + s * 0.1), 2, 105, 0.452, rgba(INK, 0.22));
     if (f2 && f3) {
       ctx.strokeStyle = rgba(INK, 0.7);
       ctx.lineWidth = Math.max(1, f2.s * 0.015);
@@ -749,18 +757,31 @@ function drawProps(g) {
 
   // station canopy over both platforms (strong receding perspective)
   for (const s of [-1, 1]) {
-    const xin = s * 4.9;
-    const xout = s * 8.6;
-    const y = 3.85;
+    const xin = s * 5.55;
+    const xout = s * 9.2;
+    const y = 5.45;
     const p1 = project(g, xin, y, nearZ(g, -4));
     const p2 = project(g, xout, y, nearZ(g, -4));
     const p3 = project(g, xout, y, 130);
     const p4 = project(g, xin, y, 130);
     if (p1 && p2 && p3 && p4) {
       const cg = ctx.createLinearGradient(p1.x, p1.y, p2.x, p2.y);
-      cg.addColorStop(0, shade(pal.track, -0.28));
-      cg.addColorStop(1, shade(pal.track, -0.6));
+      cg.addColorStop(0, shade(pal.track, -0.05));
+      cg.addColorStop(0.55, shade(pal.track, -0.32));
+      cg.addColorStop(1, shade(pal.track, -0.55));
       poly(ctx, [p1, p2, p3, p4], cg);
+      // ribs so the roof reads as a structure, not a black slab
+      for (let z = 2; z < 130; z += 6) {
+        const r1 = project(g, xin, y, nearZ(g, z));
+        const r2 = project(g, xout, y, nearZ(g, z));
+        if (!r1 || !r2) continue;
+        ctx.strokeStyle = rgba(INK, 0.4);
+        ctx.lineWidth = Math.max(0.8, r1.s * 0.008);
+        ctx.beginPath();
+        ctx.moveTo(r1.x, r1.y);
+        ctx.lineTo(r2.x, r2.y);
+        ctx.stroke();
+      }
       ctx.strokeStyle = rgba(INK, 0.7);
       ctx.lineWidth = Math.max(1.4, p1.s * 0.012);
       ctx.beginPath();
@@ -858,7 +879,7 @@ function drawProps(g) {
       if (w < 6 || h < 6) continue;
 
       // backing shadow box (thickness) so the sign has physical depth
-      const ba = project(g, fx + s * 0.55, yTop, nearZ(g, z));
+      const ba = z > 18 ? project(g, fx + s * 0.55, yTop, nearZ(g, z)) : null;
       const bd = project(g, fx + s * 0.55, yBot, nearZ(g, z));
       if (ba && bd) {
         const farA = project(g, fx + s * 0.55, yTop, nearZ(g, z) + 0.6);
@@ -938,6 +959,56 @@ function drawProps(g) {
       ctx.lineTo(nd.x, nd.y);
       ctx.stroke();
     }
+  }
+
+  // platform vending machines — colour and light where the eye rests
+  const vOff = mod(g.dist, 27);
+  for (let k = 0; k < 4; k++) {
+    const z = 11 + k * 27 - vOff;
+    if (z < 3 || z > 120) continue;
+    const s = k % 2 === 0 ? -1 : 1;
+    const x = s * (TRACK_HALF + 1.55);
+    const vm = project(g, x, 0.45, nearZ(g, z));
+    const vt = project(g, x, 2.35, nearZ(g, z));
+    if (!vm || !vt) continue;
+    const w = vt.s * 1.15;
+    const h = vm.y - vt.y;
+    if (w < 4 || h < 6) continue;
+    box(g, x, 0.45, z, 1.1, 1.9, 0.85, {
+      front: shade(pal.mid, 0.06),
+      side: shade(pal.mid, -0.2),
+      top: shade(pal.mid, 0.3),
+    }, { lw: Math.max(1, w * 0.03) });
+    // glowing product window
+    const pw = w * 0.66;
+    const ph = h * 0.46;
+    const px = vm.x - pw / 2;
+    const py = vt.y + h * 0.18;
+    const lit = ctx.createLinearGradient(px, py, px, py + ph);
+    lit.addColorStop(0, rgba(pal.window, 0.85));
+    lit.addColorStop(1, rgba(pal.window, 0.28));
+    ctx.fillStyle = lit;
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = rgba(INK, 0.85);
+    ctx.lineWidth = Math.max(1, w * 0.025);
+    ctx.strokeRect(px, py, pw, ph);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = ['#ff2e63', '#ffd34e', '#26e0ff', '#b06bff'][(r + c + k) % 4];
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(px + pw * (0.08 + c * 0.23), py + ph * (0.12 + r * 0.3), pw * 0.13, ph * 0.2);
+      }
+    }
+    ctx.globalAlpha = 1;
+    // header strip + spill light
+    ctx.fillStyle = rgba(s < 0 ? pal.neonA : pal.neonB, 0.9);
+    ctx.fillRect(px, vt.y + h * 0.06, pw, h * 0.08);
+    const rr = w * 1.6;
+    const spill = ctx.createRadialGradient(vm.x, py + ph * 0.5, 1, vm.x, py + ph * 0.5, rr);
+    spill.addColorStop(0, rgba(pal.window, 0.2));
+    spill.addColorStop(1, rgba(pal.window, 0));
+    ctx.fillStyle = spill;
+    ctx.fillRect(vm.x - rr, py + ph * 0.5 - rr, rr * 2, rr * 2);
   }
 
   // overhead gantry with lamps

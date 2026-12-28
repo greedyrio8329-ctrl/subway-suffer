@@ -42,6 +42,11 @@ plain ES-module site with no build step.)
 * **The Inspector** — every crash drags him closer. He is drawn *behind* you, glowing,
   with his hound. Three hits and he gets you.
 * **Combo & style** — coins chain a combo; crashes reset it and snap the camera.
+* **Tricks** — every jump is a full somersault that lands back on the feet; lane
+  changes throw a lean and a ghost trail; the hoverboard is a real deck with twin
+  thrusters, underglow and a planted ride stance.
+* **Camera** — pitched-down runner camera with speed-sensitive FOV, lane roll,
+  landing shake, zoom kick on impacts and a low rumble when a train blasts past.
 
 ## Tech notes
 

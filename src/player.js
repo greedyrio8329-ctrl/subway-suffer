@@ -30,7 +30,7 @@ export function createPlayer() {
     roll: 0, rollT: 0, dive: false,
     ph: 0, invuln: 0, shield: 0, magnet: 0, x2: 0,
     squash: 0, tilt: 0, deadT: 0, alive: true,
-    trail: [], stepT: 0, jumpCount: 0, landPulse: 0,
+    trail: [], stepT: 0, jumpCount: 0, landPulse: 0, airT: 0, flipRun: false, tuck: 0,
   };
 }
 
@@ -75,6 +75,8 @@ export function playerAction(g, action) {
       p.coyote = 0;
       p.roll = 0;
       p.jumpCount++;
+      p.flipRun = true;
+      p.airT = 0;
       p.squash = -0.16;
       g.sfx('jump');
       g.particles.spawn('ring', p.x, 0.06, 0.3, {
@@ -114,6 +116,8 @@ export function updatePlayer(g, dt) {
   p.coyote = p.onGround ? 0.09 : Math.max(0, p.coyote - dt);
   p.invuln = Math.max(0, p.invuln - dt);
   p.squash = damp(p.squash, 0, 12, dt);
+  if (!p.onGround) p.airT += dt;
+  p.tuck = damp(p.tuck, !p.onGround && p.flipRun ? 1 : 0, 14, dt);
   p.tilt = damp(p.tilt, -p.vx * 0.045, 9, dt);
 
   const tx = LANE_X[p.lane];
@@ -139,6 +143,8 @@ export function updatePlayer(g, dt) {
       const impact = clamp(-p.vy / 26, 0, 1);
       p.squash = 0.2 + impact * 0.3;
       p.landPulse = 1;
+      p.flipRun = false;
+      p.airT = 0;
       g.sfx('land');
       if (impact > 0.35) g.shake(2.5 + impact * 3);
       for (let i = 0; i < 8; i++) {
@@ -306,10 +312,92 @@ function figure(g, p, mode) {
     sc,
   );
 
+  // ------------------------------------------------------------ hoverboard --
+  if (mode === 'normal' && p.shield > 0) {
+    const flick = 0.78 + 0.22 * Math.sin(g.time * 26);
+    const wob = Math.sin(g.time * 7) * 0.012;
+    ctx.save();
+    ctx.translate(0, 0.1 + wob);
+    ctx.rotate(0.19);
+    ctx.scale(0.84, 0.84);
+    const gl = ctx.createRadialGradient(0, 0, 0.04, 0, 0, 0.95);
+    gl.addColorStop(0, rgba('#26e0ff', 0.55 * flick));
+    gl.addColorStop(0.5, rgba('#26e0ff', 0.18 * flick));
+    gl.addColorStop(1, rgba('#26e0ff', 0));
+    ctx.fillStyle = gl;
+    ctx.beginPath();
+    ctx.ellipse(0, -0.03, 0.98, 0.3, 0, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-0.66, 0.1);
+    ctx.quadraticCurveTo(-0.72, 0.02, -0.54, 0);
+    ctx.lineTo(0.54, 0);
+    ctx.quadraticCurveTo(0.72, 0.02, 0.66, 0.1);
+    ctx.quadraticCurveTo(0.6, 0.16, 0.46, 0.15);
+    ctx.lineTo(-0.46, 0.15);
+    ctx.quadraticCurveTo(-0.6, 0.16, -0.66, 0.1);
+    ctx.closePath();
+    ctx.fillStyle = '#161d2e';
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.045;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-0.6, 0.1);
+    ctx.quadraticCurveTo(0, 0.19, 0.6, 0.1);
+    ctx.strokeStyle = rgba('#7ff4ff', 0.9 * flick);
+    ctx.lineWidth = 0.032;
+    ctx.stroke();
+    ctx.strokeStyle = rgba('#3a4a6b', 0.9);
+    ctx.lineWidth = 0.016;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 0.19, 0.035);
+      ctx.lineTo(i * 0.19 + 0.05, 0.13);
+      ctx.stroke();
+    }
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(sd * 0.34, 0.145, 0.075, 0.032, 0, 0, TAU);
+      ctx.fillStyle = '#0b101c';
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 0.022;
+      ctx.stroke();
+      const fl = 0.12 + 0.09 * Math.abs(Math.sin(g.time * 30 + sd));
+      const fg = ctx.createLinearGradient(sd * 0.34, 0.14, sd * 0.34, 0.14 - fl);
+      fg.addColorStop(0, rgba('#bff8ff', 0.95));
+      fg.addColorStop(0.5, rgba('#26e0ff', 0.7));
+      fg.addColorStop(1, rgba('#26e0ff', 0));
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(sd * 0.34 - 0.055, 0.14);
+      ctx.lineTo(sd * 0.34, 0.14 - fl);
+      ctx.lineTo(sd * 0.34 + 0.055, 0.14);
+      ctx.closePath();
+      ctx.fill();
+    }
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(sd * 0.52, 0.02);
+      ctx.lineTo(sd * 0.66, 0.11);
+      ctx.strokeStyle = rgba('#f2f6ff', 0.55);
+      ctx.lineWidth = 0.022;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // ----------------------------------------------------------------- legs --
+  const onBoard = p.shield > 0 && !air && p.roll <= 0;
   const legPose = (side, phase) => {
     const sw = Math.cos(phase);
     const lift = Math.max(0, Math.sin(phase));
+    if (onBoard) {
+      return side > 0
+        ? { knee: { x: 0.23, y: 0.56 }, ankle: { x: 0.3, y: 0.24 }, sw: 0 }
+        : { knee: { x: -0.16, y: 0.5 }, ankle: { x: -0.26, y: 0.22 }, sw: 0 };
+    }
     if (air) {
       return side > 0
         ? { knee: { x: side * 0.2, y: 0.7 }, ankle: { x: side * 0.24, y: 0.46 }, sw }
@@ -322,11 +410,11 @@ function figure(g, p, mode) {
     };
   };
   const leg = (side, phase, front) => {
-    const hip = { x: side * 0.12, y: 0.92 };
+    const hip = { x: side * 0.105, y: 0.92 };
     const { knee, ankle, sw } = legPose(side, phase);
     const pants = front ? C.pants : C.pantsDark;
-    limb([hip, knee], 0.195, pants);
-    limb([knee, ankle], 0.155, pants);
+    limb([hip, knee], 0.163, pants);
+    limb([knee, ankle], 0.126, pants);
     // shoe
     ctx.save();
     ctx.translate(ankle.x, ankle.y);
@@ -352,28 +440,28 @@ function figure(g, p, mode) {
   const wav = Math.sin(ph) * 0.04 + Math.sin(g.time * 5) * 0.015;
   const skirt = () => {
     ctx.beginPath();
-    ctx.moveTo(0.3, 0.97);
-    ctx.quadraticCurveTo(0.44 + wav, 0.78, 0.41, 0.63);
-    ctx.lineTo(0.3, 0.68);
-    ctx.lineTo(0.17, 0.6);
-    ctx.lineTo(0.03, 0.69);
-    ctx.lineTo(-0.12, 0.61);
-    ctx.lineTo(-0.26, 0.7);
-    ctx.lineTo(-0.38, 0.62);
-    ctx.quadraticCurveTo(-0.43 - wav, 0.8, -0.3, 0.97);
+    ctx.moveTo(0.26, 0.99);
+    ctx.quadraticCurveTo(0.37 + wav, 0.8, 0.345, 0.65);
+    ctx.lineTo(0.25, 0.7);
+    ctx.lineTo(0.14, 0.62);
+    ctx.lineTo(0.02, 0.71);
+    ctx.lineTo(-0.1, 0.63);
+    ctx.lineTo(-0.22, 0.72);
+    ctx.lineTo(-0.32, 0.64);
+    ctx.quadraticCurveTo(-0.365 - wav, 0.82, -0.26, 0.99);
     ctx.closePath();
   };
   shape(skirt, C.jacketDark);
   if (mode === 'normal') {
     // hem trim
     ctx.beginPath();
-    ctx.moveTo(-0.38, 0.66);
-    ctx.lineTo(-0.26, 0.73);
-    ctx.lineTo(-0.12, 0.65);
-    ctx.lineTo(0.03, 0.72);
-    ctx.lineTo(0.17, 0.64);
-    ctx.lineTo(0.3, 0.71);
-    ctx.lineTo(0.41, 0.66);
+    ctx.moveTo(-0.32, 0.68);
+    ctx.lineTo(-0.22, 0.75);
+    ctx.lineTo(-0.1, 0.67);
+    ctx.lineTo(0.02, 0.74);
+    ctx.lineTo(0.14, 0.66);
+    ctx.lineTo(0.25, 0.73);
+    ctx.lineTo(0.345, 0.68);
     ctx.strokeStyle = C.trim;
     ctx.lineWidth = 0.035;
     ctx.lineCap = 'round';
@@ -383,12 +471,12 @@ function figure(g, p, mode) {
   // ---------------------------------------------------------------- torso --
   const torso = () => {
     ctx.beginPath();
-    ctx.moveTo(-0.31, 1.34);
-    ctx.quadraticCurveTo(-0.35, 1.15, -0.29, 0.95);
-    ctx.lineTo(0.29, 0.95);
-    ctx.quadraticCurveTo(0.35, 1.15, 0.31, 1.34);
-    ctx.quadraticCurveTo(0.2, 1.46, 0, 1.46);
-    ctx.quadraticCurveTo(-0.2, 1.46, -0.31, 1.34);
+    ctx.moveTo(-0.262, 1.36);
+    ctx.quadraticCurveTo(-0.3, 1.16, -0.245, 0.95);
+    ctx.lineTo(0.245, 0.95);
+    ctx.quadraticCurveTo(0.3, 1.16, 0.262, 1.36);
+    ctx.quadraticCurveTo(0.18, 1.47, 0, 1.47);
+    ctx.quadraticCurveTo(-0.18, 1.47, -0.262, 1.36);
     ctx.closePath();
   };
   shape(torso, C.jacket);
@@ -441,14 +529,14 @@ function figure(g, p, mode) {
     ctx.stroke();
     // seam + belt
     ctx.beginPath();
-    ctx.moveTo(-0.29, 0.98);
-    ctx.lineTo(0.29, 0.98);
+    ctx.moveTo(-0.245, 0.99);
+    ctx.lineTo(0.245, 0.99);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 0.06;
     ctx.stroke();
     // hood collar
     ctx.beginPath();
-    ctx.ellipse(0, 1.44, 0.29, 0.1, 0, 0, TAU);
+    ctx.ellipse(0, 1.45, 0.235, 0.085, 0, 0, TAU);
     ctx.fillStyle = C.jacketLight;
     ctx.fill();
     ctx.strokeStyle = INK;
@@ -464,15 +552,15 @@ function figure(g, p, mode) {
     const sw = Math.cos(phase);
     let el, hand;
     if (air) {
-      el = { x: side * 0.44, y: 1.26 };
-      hand = { x: side * 0.5, y: 1.52 };
+      el = { x: side * 0.4, y: 1.27 };
+      hand = { x: side * 0.45, y: 1.54 };
     } else {
-      el = { x: side * (0.4 + 0.03 * sw), y: 1.12 - sw * 0.05 };
-      hand = { x: side * (0.36 + 0.08 * sw), y: 0.86 + sw * 0.17 };
+      el = { x: side * (0.355 + 0.03 * sw), y: 1.14 - sw * 0.06 };
+      hand = { x: side * (0.32 + 0.08 * sw), y: 0.86 + sw * 0.18 };
     }
-    const sh = { x: side * 0.28, y: 1.33 };
-    limb([sh, el], 0.155, C.jacket);
-    limb([el, hand], 0.125, C.jacket);
+    const sh = { x: side * 0.235, y: 1.35 };
+    limb([sh, el], 0.132, C.jacket);
+    limb([el, hand], 0.106, C.jacket);
     ctx.beginPath();
     ctx.arc(hand.x, hand.y, 0.082, 0, TAU);
     ctx.fillStyle = pick(C.trim);
@@ -490,6 +578,7 @@ function figure(g, p, mode) {
   ctx.save();
   ctx.translate(0.02, 1.5);
   ctx.rotate(-p.tilt * 0.5 + Math.sin(ph) * 0.02 + (air ? -0.06 : 0));
+  ctx.scale(0.93, 0.95);
   // scarf knot
   shape(() => {
     ctx.beginPath();
@@ -620,24 +709,6 @@ function figure(g, p, mode) {
   }
   ctx.restore();
 
-  // ------------------------------------------------------------ hoverboard -
-  if (mode === 'normal' && p.shield > 0) {
-    const flick = 0.8 + 0.2 * Math.sin(g.time * 24);
-    ctx.save();
-    ctx.translate(0, 0.05);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.58, 0.15, 0, 0, TAU);
-    ctx.fillStyle = rgba('#26e0ff', 0.9 * flick);
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 0.045;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.35, 0.075, 0, 0, TAU);
-    ctx.fillStyle = rgba('#eafcff', 0.85);
-    ctx.fill();
-    ctx.restore();
-  }
   if (mode === 'normal' && p.magnet > 0) {
     ctx.save();
     ctx.translate(0, 1.0);
@@ -688,8 +759,18 @@ export function drawPlayer(g, p, opts = {}) {
   // lean into the run
   if (p.alive) {
     ctx.translate(0, 0.06);
-    ctx.rotate(-0.075 - clamp((g.speed - 30) * 0.0012, 0, 0.05));
+    const boardLean = p.shield > 0 ? -0.19 : 0;
+    ctx.rotate(-0.075 - clamp((g.speed - 30) * 0.0012, 0, 0.05) + boardLean);
     ctx.translate(0, -0.06);
+  }
+
+  // trick somersault on jumps — full rotation that lands back on the feet
+  if (!ghost && p.flipRun && p.tuck > 0.02) {
+    const prog = clamp(p.airT / 0.56, 0, 1);
+    const sm = prog * prog * (3 - 2 * prog);
+    ctx.translate(0, 0.95);
+    ctx.rotate(TAU * sm * p.tuck);
+    ctx.translate(0, -0.95);
   }
 
   if (p.roll > 0 && !ghost) {

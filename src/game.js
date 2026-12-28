@@ -35,10 +35,10 @@ export class Game {
     this.dt = 0;
     this.state = 'title';
     this.last = 0;
-    this.horizonFrac = 0.435;
+    this.horizonFrac = 0.375;
 
     this.cam = {
-      x: 0, y: 2.35, z: -8.2, focal: 1000, baseFocal: 1000, cx: 0, hy: 0, zoom: 1, roll: 0,
+      x: 0, y: 2.75, z: -8.2, focal: 1000, baseFocal: 1000, cx: 0, hy: 0, zoom: 1, roll: 0,
     };
 
     this.dist = 0;
@@ -398,16 +398,17 @@ export class Game {
     if (this.state === 'title') {
       const shift = clamp((this.W - 560) / 700, 0, 1) * 1.5;
       c.x = damp(c.x, p.x + shift + Math.sin(t * 0.33) * 0.35, 2, dt);
-      c.y = damp(c.y, 2.35 + Math.sin(t * 0.47) * 0.1, 2, dt);
+      c.y = damp(c.y, 2.75 + Math.sin(t * 0.47) * 0.1, 2, dt);
       c.zoom = damp(c.zoom, 0.98 + Math.sin(t * 0.31) * 0.03, 2, dt);
       c.roll = damp(c.roll, Math.sin(t * 0.24) * 0.008, 2, dt);
     } else {
       const bob = p.onGround && this.state === 'run' ? Math.sin(p.ph * 2) * 0.02 : 0;
       c.x = damp(c.x, p.x * 0.62, 10, dt);
-      c.y = damp(c.y, 2.35 + Math.min(p.y, 3.2) * 0.1 + bob, 9, dt);
+      c.y = damp(c.y, 2.75 + Math.min(p.y, 3.2) * 0.1 + bob, 9, dt);
       const zk = this.fx.zoomKick;
-      const spdZoom = (this.speed - START_SPEED) / 150;
-      c.zoom = damp(c.zoom, 1 + spdZoom + zk + fear * 0.025, 7, dt);
+      const spdN = clamp((this.speed - START_SPEED) / (MAX_SPEED - START_SPEED), 0, 1);
+      c.zoom = damp(c.zoom, 1 - spdN * 0.075 + zk + fear * 0.02, 7, dt);
+      this.spdN = spdN;
       c.roll = damp(c.roll, -p.vx * 0.012 + Math.sin(p.ph) * 0.004, 8, dt);
     }
     this.fx.zoomKick = damp(this.fx.zoomKick, 0, 5, dt);
@@ -417,7 +418,7 @@ export class Game {
     this.fx.shakeY = Math.cos(t * 61.3) * sh * 0.8 + Math.sin(t * 29.1) * sh * 0.4;
     c.cx = this.W / 2 + this.fx.shakeX;
     c.hy = this.H * this.horizonFrac + this.fx.shakeY;
-    c.z = -8.2 - this.fx.zoomKick * 4;
+    c.z = -8.2 - this.fx.zoomKick * 4 - (this.spdN || 0) * 0.55;
     this.fx.shakeMag *= Math.exp(-9 * dt);
     if (this.fx.shakeMag < 0.05) this.fx.shakeMag = 0;
   }
@@ -525,6 +526,19 @@ export class Game {
     updatePlayer(this, dt);
     this.collide(dt);
 
+    // trains rumble past — physical presence, not decoration
+    for (const e of this.entities) {
+      if (e.kind !== 'train' || e.passed) continue;
+      const near = e.z - e.len / 2;
+      if (near < 7) {
+        e.passed = true;
+        if (Math.abs(e.x - p.x) < 4.2) {
+          this.shake(3.4);
+          sound.sfx('whoosh', { pan: clamp((e.x - p.x) / 6, -1, 1) });
+        }
+      }
+    }
+
     // magnet attraction
     if (p.magnet > 0) {
       for (const e of this.entities) {
@@ -569,7 +583,7 @@ export class Game {
 
     // fear
     this.fx.fear = clamp(this.fx.fear - dt * 0.052, 0, 1);
-    this.fx.speedLines = clamp((this.speed - 44) / 40, 0, 1) * 0.6 + this.fx.fear * 0.4 + this.fx.impact;
+    this.fx.speedLines = clamp((this.speed - 38) / 42, 0, 1) * 0.7 + this.fx.fear * 0.4 + this.fx.impact;
 
     // hints
     if (this.hintIdx < this.hints.length && this.runT > this.hints[this.hintIdx].t) {
@@ -969,6 +983,26 @@ export class Game {
         ctx.quadraticCurveTo(W * 0.06, yy + 18, W * 0.14 - i * 6, yy + 40 + Math.cos(t * 4 + i) * 10);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // ---- colour grade: warm key light, cool shadow side (ink-on-paper contrast)
+    {
+      const gk = this.state === 'title' ? 0.75 : 1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'overlay';
+      const warm = ctx.createRadialGradient(W * 0.62, H * 0.16, 10, W * 0.62, H * 0.22, W * 1.05);
+      warm.addColorStop(0, rgba('#ffc07a', 0.42 * gk));
+      warm.addColorStop(0.42, rgba('#ff7f4d', 0.14 * gk));
+      warm.addColorStop(1, rgba('#241030', 0.34 * gk));
+      ctx.fillStyle = warm;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'soft-light';
+      const cool = ctx.createLinearGradient(0, H, W, 0);
+      cool.addColorStop(0, rgba('#060c22', 0.62 * gk));
+      cool.addColorStop(1, rgba('#5a3a8c', 0.1 * gk));
+      ctx.fillStyle = cool;
+      ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
 
